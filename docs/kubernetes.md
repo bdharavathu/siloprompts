@@ -55,7 +55,7 @@ ingress:
 ### Upgrade
 
 ```bash
-helm upgrade siloprompts ./helm/siloprompts --set image.tag=1.0.4
+helm upgrade siloprompts ./helm/siloprompts --set image.tag=1.0.5
 ```
 
 ### Uninstall
