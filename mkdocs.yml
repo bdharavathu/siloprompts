@@ -6,6 +6,9 @@ repo_name: bdharavathu/siloprompts
 
 theme:
   name: material
+  custom_dir: overrides
+  logo: https://raw.githubusercontent.com/bdharavathu/siloprompts/main/assets/siloprompts-logo.svg
+  favicon: https://raw.githubusercontent.com/bdharavathu/siloprompts/main/assets/siloprompts-logo.svg
   palette:
     - scheme: default
       primary: indigo
@@ -32,9 +35,9 @@ theme:
 
 nav:
   - Home: index.md
+  - Why SiloPrompts: why-siloprompts.md
   - Getting Started:
     - Quick Start: quick-start.md
-    - Why SiloPrompts: why-siloprompts.md
   - Usage:
     - Web UI Guide: usage.md
     - API Reference: api.md
@@ -49,9 +52,15 @@ markdown_extensions:
   - pymdownx.superfences
   - pymdownx.tabbed:
       alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - attr_list
   - md_in_html
   - tables
+
+extra_css:
+  - stylesheets/extra.css
 
 extra:
   social:
