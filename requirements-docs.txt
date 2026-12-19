@@ -1,0 +1,4 @@
+# Pinned deps for building the docs site (MkDocs). Not needed to run the app.
+mkdocs==1.6.1
+mkdocs-material==9.8.3
+pymdown-extensions==14.0

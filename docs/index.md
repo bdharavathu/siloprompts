@@ -1,6 +1,8 @@
 # SiloPrompts
 
-**Personal AI prompt database — organize, search, and copy your prompts.**
+**In the GenAI era, every ask, every query, and every search is a prompt.**
+
+The ones that actually work — refined through trial and error, containing your proprietary workflows — those are valuable. SiloPrompts is a private, self-hosted prompt library. No cloud. No accounts. No data leaving your machine.
 
 ![SiloPrompts Walkthrough](https://raw.githubusercontent.com/bdharavathu/siloprompts/main/assets/siloprompts-walkthrough.gif)
 
@@ -40,23 +42,23 @@ Most people store them in scattered chat histories, random notes, or nowhere at 
 
 **SiloPrompts keeps your prompts on your machine.** Open source. No cloud. No accounts. No data leaving your environment.
 
-[Read more :material-arrow-right:](why-siloprompts.md){ .md-button }
+[Read more](why-siloprompts.md){ .md-button }
 
 ---
 
 ## Features
 
-| | Feature | Description |
-|---|---------|-------------|
-| :pencil2: | **Full CRUD** | Create, edit, delete prompts from the web UI |
-| :mag: | **Full-text search** | Real-time results with `Cmd+K` shortcut |
-| :clipboard: | **One-click copy** | Find the prompt, copy, paste into any AI tool |
-| :label: | **Tags** | Cross-category organization with multi-select filtering |
-| :star: | **Favorites** | Bookmark specific prompt sections for quick access |
-| :package: | **Import/Export** | Upload `.md` files, download backups as ZIP |
-| :art: | **Dark/Light mode** | Glassmorphism theme with automatic switching |
-| :lock: | **100% local** | Markdown files, git-friendly, no database |
-| :whale: | **Docker-ready** | Kubernetes and Helm chart included |
+| Feature | Description |
+|---------|-------------|
+| **Full CRUD** | Create, edit, delete prompts from the web UI |
+| **Full-text search** | Real-time results with `Cmd+K` shortcut |
+| **One-click copy** | Find the prompt, copy, paste into any AI tool |
+| **Tags** | Cross-category organization with multi-select filtering |
+| **Favorites** | Bookmark specific prompt sections for quick access |
+| **Import/Export** | Upload `.md` files, download backups as ZIP |
+| **Dark/Light mode** | Glassmorphism theme with automatic switching |
+| **100% local** | Markdown files, git-friendly, no database |
+| **Docker-ready** | Kubernetes and Helm chart included |
 
 ---
 
