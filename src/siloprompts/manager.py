@@ -71,7 +71,35 @@ class PromptManager:
         """Validate and resolve a prompt path, preventing traversal attacks"""
         file_path = (self.prompts_path / prompt_path).resolve()
         file_path.relative_to(self.prompts_path.resolve())
+        # Only prompt files are addressable. Without this, the API could read, overwrite or delete
+        # any other file inside the prompts directory (e.g. .git/config, markers, notes).
+        if file_path.suffix.lower() != '.md':
+            raise ValueError('Only .md prompt files are supported')
         return file_path
+
+    @staticmethod
+    def _validate_prompt_data(title, sections, tags=None):
+        """Validate user-supplied prompt content so it cannot corrupt the file structure."""
+        def single_line(value, what):
+            if not isinstance(value, str):
+                raise ValueError(f'{what} must be text')
+            if '\n' in value or '\r' in value:
+                raise ValueError(f'{what} must be a single line')
+
+        single_line(title, 'title')
+        if not isinstance(sections, list) or not sections:
+            raise ValueError('sections must be a non-empty list')
+        for section in sections:
+            if not isinstance(section, dict):
+                raise ValueError('each section must be an object')
+            single_line(section.get('title'), 'section title')
+            if not isinstance(section.get('prompt'), str):
+                raise ValueError('section prompt must be text')
+        if tags is not None:
+            if not isinstance(tags, list):
+                raise ValueError('tags must be a list')
+            for tag in tags:
+                single_line(tag, 'tag')
 
     @staticmethod
     def _validate_filename(name: str):
@@ -131,6 +159,7 @@ class PromptManager:
         """Create a new prompt file"""
         self._validate_filename(category)
         self._validate_filename(filename)
+        self._validate_prompt_data(title, sections, tags)
 
         relative_path = f"{category}/{filename}.md"
         file_path = self._validate_path(relative_path)
@@ -145,6 +174,7 @@ class PromptManager:
 
     def update_prompt(self, prompt_path: str, title: str, sections: list, tags: list = None):
         """Update an existing prompt file"""
+        self._validate_prompt_data(title, sections, tags)
         file_path = self._validate_path(prompt_path)
 
         if not file_path.exists() or not file_path.is_file():
@@ -305,6 +335,8 @@ class PromptManager:
             entries = [e for e in zf.infolist() if not e.is_dir()]
             if len(entries) > 500:
                 raise ValueError('ZIP contains too many files (max 500)')
+            if sum(e.file_size for e in entries if e.filename.endswith('.md')) > 100_000_000:
+                raise ValueError('ZIP expands to too much data (max 100MB)')
 
             for entry in entries:
                 name = entry.filename
@@ -351,7 +383,14 @@ class PromptManager:
                 else:
                     results['created'].append(f'{safe_category}/{safe_stem}.md')
 
+                data = zf.read(entry)
+                try:
+                    data.decode('utf-8')
+                except UnicodeDecodeError:
+                    results['errors'].append(f'Not valid UTF-8 text: {name}')
+                    continue
+
                 target.parent.mkdir(parents=False, exist_ok=True)
-                target.write_bytes(zf.read(entry))
+                target.write_bytes(data)
 
         return results
