@@ -440,3 +440,116 @@ class TestSecretKey:
         monkeypatch.setenv('SECRET_KEY', '')
         (tmp_path / '.initialized').touch()
         assert len(create_app(prompts_dir=str(tmp_path)).config['SECRET_KEY']) >= 32
+
+
+# --- Hardening: input validation and response headers ---
+
+def _valid(**over):
+    body = {'category': 'coding', 'filename': 'x', 'title': 'T',
+            'sections': [{'title': 'S', 'prompt': 'p'}]}
+    body.update(over)
+    return body
+
+
+class TestOnlyMarkdownAddressable:
+    def test_non_md_files_not_readable_writable_or_deletable(self, client):
+        app = client.application
+        root = app.prompts_dir
+        (root / 'notes.txt').write_text('keep')
+        (root / '.initialized').write_text('')
+        (root / '.git').mkdir()
+        (root / '.git' / 'config').write_text('cfg')
+        for p in ('notes.txt', '.initialized', '.git/config'):
+            assert client.get(f'/api/prompts/{p}').status_code == 404
+            assert client.get(f'/api/prompts/{p}/download').status_code in (400, 404)
+            put = client.put(f'/api/prompts/{p}', json={'title': 'x', 'sections': [{'title': 'a', 'prompt': 'b'}]})
+            assert put.status_code in (400, 404)
+            assert client.delete(f'/api/prompts/{p}').status_code in (400, 404)
+        assert (root / 'notes.txt').read_text() == 'keep'
+        assert (root / '.initialized').exists()
+        assert (root / '.git' / 'config').read_text() == 'cfg'
+
+
+class TestInputValidation:
+    @pytest.mark.parametrize('over', [
+        {'title': 'a\n## injected'},
+        {'sections': [{'title': 'a\n## injected', 'prompt': 'p'}]},
+        {'tags': ['ok', 'bad\ntag']},
+        {'tags': 'not-a-list'},
+        {'sections': 'nope'},
+        {'sections': ['nope']},
+        {'sections': [{'title': 'a'}]},
+        {'sections': [{'title': 5, 'prompt': 'p'}]},
+        {'title': 123},
+    ])
+    def test_create_rejects_bad_data(self, client, over):
+        resp = client.post('/api/prompts', json=_valid(**over))
+        assert resp.status_code == 400
+        assert client.get('/api/prompts').get_json() == []
+
+    def test_non_object_json_body_is_400_not_500(self, client):
+        assert client.post('/api/prompts', json=[1, 2]).status_code == 400
+        assert client.put('/api/prompts/coding/x.md', json=[1]).status_code == 400
+
+    def test_update_rejects_newline_title(self, client):
+        assert client.post('/api/prompts', json=_valid()).status_code == 201
+        resp = client.put('/api/prompts/coding/x.md', json={'title': 'a\nb', 'sections': [{'title': 's', 'prompt': 'p'}]})
+        assert resp.status_code == 400
+
+    def test_normal_special_characters_still_accepted(self, client):
+        body = _valid(title='Say "hi" & <b>x</b>', tags=['c++', 'a b'],
+                      sections=[{'title': "It's <fine>", 'prompt': 'multi\nline "prompt"'}])
+        assert client.post('/api/prompts', json=body).status_code == 201
+
+
+class TestNonUtf8:
+    def test_detail_returns_422(self, client):
+        app = client.application
+        (app.prompts_dir / 'coding').mkdir()
+        (app.prompts_dir / 'coding' / 'bad.md').write_bytes(b'# T\n\xff\xfe\n')
+        resp = client.get('/api/prompts/coding/bad.md')
+        assert resp.status_code == 422
+        assert 'error' in resp.get_json()
+        assert client.get('/api/prompts').status_code == 200
+
+    def test_import_rejects_non_utf8(self, client):
+        data = {'category': 'coding', 'file': (io.BytesIO(b'# T\n\xff\xfe'), 'bad.md')}
+        resp = client.post('/api/prompts/import', data=data, content_type='multipart/form-data')
+        assert resp.status_code == 422
+
+    def test_restore_skips_non_utf8_entries(self, client):
+        app = client.application
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('coding/bad.md', b'# T\n\xff\xfe')
+            zf.writestr('coding/good.md', '# Good\n\n## S\n\n```\np\n```\n')
+        buf.seek(0)
+        resp = client.post('/api/restore', data={'file': (buf, 'b.zip'), 'mode': 'skip'}, content_type='multipart/form-data')
+        assert resp.status_code == 200
+        assert not (app.prompts_dir / 'coding' / 'bad.md').exists()
+        assert (app.prompts_dir / 'coding' / 'good.md').exists()
+
+
+class TestLimitsAndHeaders:
+    def test_oversized_body_without_content_length_gets_json_413(self, client):
+        app = client.application
+        assert app.config['MAX_CONTENT_LENGTH'] == 12 * 1024 * 1024
+        big = io.BytesIO(b'x' * (13 * 1024 * 1024))
+        resp = client.post('/api/restore', data={'file': (big, 'b.zip')}, content_type='multipart/form-data')
+        assert resp.status_code == 413
+        assert resp.get_json()['error']
+
+    def test_zip_total_uncompressed_size_capped(self, client):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for i in range(120):
+                zf.writestr(f'c/f{i}.md', b'a' * 999_000)
+        buf.seek(0)
+        resp = client.post('/api/restore', data={'file': (buf, 'b.zip')}, content_type='multipart/form-data')
+        assert resp.status_code == 400
+
+    def test_security_headers(self, client):
+        for url in ('/', '/api/categories', '/health'):
+            h = client.get(url).headers
+            assert h['X-Content-Type-Options'] == 'nosniff'
+            assert h['Referrer-Policy'] == 'same-origin'
