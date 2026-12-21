@@ -4,14 +4,23 @@ on:
     branches: [ "main" ]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 = oldest version we test, 3.14 = version the Docker image ships
+        python-version: [ '3.11', '3.14' ]
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: actions/setup-python@v6
       with:
-        python-version: '3.11'
+        python-version: ${{ matrix.python-version }}
+        cache: pip
     - name: Install dependencies
       run: pip install -e ".[dev,server]"
     - name: Run tests
@@ -20,6 +29,19 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Build the Docker image
-      run: docker build . --file Dockerfile --tag siloprompts:$(date +%s)
+      run: docker build . --file Dockerfile --tag siloprompts:ci
+    - name: Smoke test the image
+      run: |
+        docker run -d --name siloprompts-ci -p 5000:5000 siloprompts:ci
+        for i in $(seq 1 30); do
+          curl -fsS http://localhost:5000/health >/dev/null 2>&1 && break
+          sleep 1
+        done
+        curl -fsS http://localhost:5000/health | grep -q '"status":"healthy"'
+        curl -fsS http://localhost:5000/api/categories >/dev/null
+        curl -fsS http://localhost:5000/ >/dev/null
+    - name: Container logs
+      if: always()
+      run: docker logs siloprompts-ci || true

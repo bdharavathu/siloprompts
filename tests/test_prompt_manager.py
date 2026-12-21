@@ -198,3 +198,9 @@ class TestMarkdownReconstruction:
         assert 'A useful collection.' in result
         assert '## Prompt 1' in result
         assert 'Do something' in result
+
+
+class TestTagDedup:
+    def test_extract_tags_removes_repeats_keeps_order(self):
+        content = "# Title\nTags: Python, review, python, review, Testing\n"
+        assert PromptManager._extract_tags(content) == ['python', 'review', 'testing']

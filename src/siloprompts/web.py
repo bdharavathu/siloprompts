@@ -3,9 +3,11 @@ SiloPrompts Web Application
 Flask app factory and API routes
 """
 
+import errno
 import os
 import io
 import re
+import secrets
 import shutil
 import zipfile
 from pathlib import Path
@@ -47,7 +49,9 @@ def create_app(prompts_dir=None, data_dir=None):
         initialized_marker.touch()
 
     flask_app = Flask(__name__, template_folder='templates')
-    flask_app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
+    # Nothing in the app uses sessions today. Fall back to a random per-process key
+    # rather than a well-known default; set SECRET_KEY to keep one across restarts/replicas.
+    flask_app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
     flask_app.prompt_manager = PromptManager(prompts_path)
     flask_app.data_dir = data_path
@@ -60,6 +64,22 @@ def create_app(prompts_dir=None, data_dir=None):
 
 def _register_routes(flask_app):
     """Register all API routes on the Flask app"""
+
+    @flask_app.errorhandler(OSError)
+    def handle_os_error(exc):
+        """Clear 403 (instead of a 500) when the prompts directory is not accessible.
+
+        Covers permission errors and read-only filesystems (e.g. a read-only volume mount).
+        Any other I/O error is re-raised so it is still reported as a real server error.
+        """
+        if isinstance(exc, PermissionError) or exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            flask_app.logger.error('Prompts directory not accessible: %s', exc)
+            return jsonify({
+                'error': 'Permission denied: SiloPrompts cannot write to its prompts directory '
+                         '(no permission, or it is read-only). Check the directory permissions '
+                         'and volume mount options.'
+            }), 403
+        raise exc
 
     @flask_app.route('/')
     def index():

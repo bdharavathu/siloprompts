@@ -3,6 +3,7 @@ SiloPrompts CLI — start the web interface from the command line
 """
 
 import argparse
+import errno
 
 
 def main():
@@ -17,14 +18,23 @@ def main():
     parser.add_argument('--version', action='store_true', help='Show version and exit')
     args = parser.parse_args()
 
-    from siloprompts import __version__
+    try:
+        from siloprompts import __version__
 
-    if args.version:
-        print(f'siloprompts {__version__}')
-        return
+        if args.version:
+            print(f'siloprompts {__version__}')
+            return
 
-    from siloprompts.web import create_app
-    app = create_app(prompts_dir=args.prompts)
+        from siloprompts.web import create_app
+        app = create_app(prompts_dir=args.prompts)
+    except OSError as exc:
+        if not (isinstance(exc, PermissionError) or exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS)):
+            raise
+        raise SystemExit(
+            f'Error: cannot access {exc.filename or "the prompts directory"}: {exc.strerror or exc}\n'
+            'Make sure the directory exists and is writable by your user, '
+            'or choose another one with --prompts.'
+        )
 
     if args.open:
         import webbrowser

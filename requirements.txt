@@ -9,9 +9,6 @@ markdown==3.10.2
 # WSGI server for production
 gunicorn==25.3.0
 
-# Environment variables
-python-dotenv==1.2.2
-
 # Testing
 pytest==9.0.3
 pytest-flask==1.3.0

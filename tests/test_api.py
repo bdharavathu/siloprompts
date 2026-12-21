@@ -348,3 +348,95 @@ class TestRestore:
     def test_restore_no_file(self, client):
         resp = client.post('/api/restore', data={'mode': 'skip'}, content_type='multipart/form-data')
         assert resp.status_code == 400
+
+
+# --- Permission errors ---
+
+class TestPermissionErrors:
+    """Unreadable/unwritable prompts directories should give a clear 403, not a 500."""
+
+    def _deny(self, monkeypatch, client, method):
+        def boom(*args, **kwargs):
+            raise PermissionError(13, 'Permission denied', '/secret/path')
+        monkeypatch.setattr(client.application.prompt_manager, method, boom)
+
+    def test_create_returns_403(self, client, monkeypatch):
+        self._deny(monkeypatch, client, 'create_prompt')
+        resp = client.post('/api/prompts', json={
+            'category': 'coding', 'filename': 'x', 'title': 'X',
+            'sections': [{'title': 'S', 'prompt': 'p'}],
+        })
+        assert resp.status_code == 403
+        assert 'Permission denied' in resp.get_json()['error']
+
+    def test_403_does_not_leak_path(self, client, monkeypatch):
+        self._deny(monkeypatch, client, 'create_prompt')
+        resp = client.post('/api/prompts', json={
+            'category': 'coding', 'filename': 'x', 'title': 'X',
+            'sections': [{'title': 'S', 'prompt': 'p'}],
+        })
+        assert '/secret/path' not in resp.get_data(as_text=True)
+
+    def test_delete_returns_403(self, client, monkeypatch):
+        self._deny(monkeypatch, client, 'delete_prompt')
+        resp = client.delete('/api/prompts/coding/x.md')
+        assert resp.status_code == 403
+
+    def test_list_categories_returns_403(self, client, monkeypatch):
+        self._deny(monkeypatch, client, 'get_categories')
+        resp = client.get('/api/categories')
+        assert resp.status_code == 403
+
+
+class TestReadOnlyFilesystem:
+    def test_read_only_filesystem_returns_403(self, client, monkeypatch):
+        import errno
+
+        def boom(*args, **kwargs):
+            raise OSError(errno.EROFS, 'Read-only file system', '/secret/path')
+        monkeypatch.setattr(client.application.prompt_manager, 'create_prompt', boom)
+        resp = client.post('/api/prompts', json={
+            'category': 'coding', 'filename': 'x', 'title': 'X',
+            'sections': [{'title': 'S', 'prompt': 'p'}],
+        })
+        assert resp.status_code == 403
+        assert '/secret/path' not in resp.get_data(as_text=True)
+
+    def test_other_io_errors_remain_server_errors(self, client, monkeypatch):
+        import errno
+
+        def boom(*args, **kwargs):
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        monkeypatch.setattr(client.application.prompt_manager, 'create_prompt', boom)
+        client.application.config['PROPAGATE_EXCEPTIONS'] = False
+        resp = client.post('/api/prompts', json={
+            'category': 'coding', 'filename': 'x', 'title': 'X',
+            'sections': [{'title': 'S', 'prompt': 'p'}],
+        })
+        assert resp.status_code == 500
+
+
+# --- Secret key ---
+
+class TestSecretKey:
+    def test_random_when_unset(self, tmp_path, monkeypatch):
+        from siloprompts.web import create_app
+        monkeypatch.delenv('SECRET_KEY', raising=False)
+        (tmp_path / '.initialized').touch()
+        a = create_app(prompts_dir=str(tmp_path))
+        b = create_app(prompts_dir=str(tmp_path))
+        assert a.config['SECRET_KEY'] != b.config['SECRET_KEY']
+        assert a.config['SECRET_KEY'] != 'dev-key-change-in-production'
+        assert len(a.config['SECRET_KEY']) >= 32
+
+    def test_env_value_used(self, tmp_path, monkeypatch):
+        from siloprompts.web import create_app
+        monkeypatch.setenv('SECRET_KEY', 'my-stable-key')
+        (tmp_path / '.initialized').touch()
+        assert create_app(prompts_dir=str(tmp_path)).config['SECRET_KEY'] == 'my-stable-key'
+
+    def test_empty_env_falls_back_to_random(self, tmp_path, monkeypatch):
+        from siloprompts.web import create_app
+        monkeypatch.setenv('SECRET_KEY', '')
+        (tmp_path / '.initialized').touch()
+        assert len(create_app(prompts_dir=str(tmp_path)).config['SECRET_KEY']) >= 32

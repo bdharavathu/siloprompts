@@ -86,7 +86,8 @@ class PromptManager:
         match = re.search(r'^Tags:\s*(.+)$', content, re.MULTILINE)
         if not match:
             return []
-        return [tag.strip().lower() for tag in match.group(1).split(',') if tag.strip()]
+        tags = [tag.strip().lower() for tag in match.group(1).split(',') if tag.strip()]
+        return list(dict.fromkeys(tags))  # drop repeats, keep order
 
     @staticmethod
     def _extract_description(content: str):
