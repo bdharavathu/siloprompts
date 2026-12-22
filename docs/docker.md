@@ -88,7 +88,7 @@ docker run -d -p 8080:5000 --name siloprompts bdharavathu/siloprompts
 | `PROMPTS_DIR` | `/app/prompts` | Prompts storage directory |
 | `DATA_DIR` | `/app/data` | Application data directory |
 | `FLASK_ENV` | `production` | Flask environment |
-| `SECRET_KEY` | `dev-key-change-in-production` | Flask secret key |
+| `SECRET_KEY` | random on each start | Flask secret key (set it only if you need a stable key across restarts or replicas) |
 | `PORT` | `5000` | Server port |
 
 ---

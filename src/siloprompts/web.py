@@ -3,14 +3,17 @@ SiloPrompts Web Application
 Flask app factory and API routes
 """
 
+import errno
 import os
 import io
 import re
+import secrets
 import shutil
 import zipfile
 from pathlib import Path
 from flask import Flask, render_template, jsonify, request, send_from_directory, send_file, current_app
 from datetime import datetime
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from siloprompts.manager import PromptManager
 
@@ -47,19 +50,59 @@ def create_app(prompts_dir=None, data_dir=None):
         initialized_marker.touch()
 
     flask_app = Flask(__name__, template_folder='templates')
-    flask_app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
+    # Nothing in the app uses sessions today. Fall back to a random per-process key
+    # rather than a well-known default; set SECRET_KEY to keep one across restarts/replicas.
+    flask_app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
     flask_app.prompt_manager = PromptManager(prompts_path)
     flask_app.data_dir = data_path
     flask_app.prompts_dir = prompts_path
 
+    # Largest legitimate request is a 10MB backup ZIP; this also bounds bodies without a Content-Length
+    flask_app.config['MAX_CONTENT_LENGTH'] = 12 * 1024 * 1024
+
+    _register_hardening(flask_app)
     _register_routes(flask_app)
 
     return flask_app
 
 
+def _register_hardening(flask_app):
+    """Response headers and uniform JSON errors for oversized or undecodable input."""
+
+    @flask_app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        response.headers.setdefault('Referrer-Policy', 'same-origin')
+        return response
+
+    @flask_app.errorhandler(RequestEntityTooLarge)
+    def too_large(_exc):
+        return jsonify({'error': 'Request too large'}), 413
+
+    @flask_app.errorhandler(UnicodeDecodeError)
+    def not_utf8(_exc):
+        return jsonify({'error': 'Prompt file is not valid UTF-8 text'}), 422
+
+
 def _register_routes(flask_app):
     """Register all API routes on the Flask app"""
+
+    @flask_app.errorhandler(OSError)
+    def handle_os_error(exc):
+        """Clear 403 (instead of a 500) when the prompts directory is not accessible.
+
+        Covers permission errors and read-only filesystems (e.g. a read-only volume mount).
+        Any other I/O error is re-raised so it is still reported as a real server error.
+        """
+        if isinstance(exc, PermissionError) or exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            flask_app.logger.error('Prompts directory not accessible: %s', exc)
+            return jsonify({
+                'error': 'Permission denied: SiloPrompts cannot write to its prompts directory '
+                         '(no permission, or it is read-only). Check the directory permissions '
+                         'and volume mount options.'
+            }), 403
+        raise exc
 
     @flask_app.route('/')
     def index():
@@ -119,7 +162,7 @@ def _register_routes(flask_app):
     def api_create_prompt():
         """Create a new prompt"""
         data = request.get_json()
-        if not data:
+        if not data or not isinstance(data, dict):
             return jsonify({'error': 'JSON body required'}), 400
 
         for field in ('category', 'filename', 'title', 'sections'):
@@ -145,7 +188,7 @@ def _register_routes(flask_app):
     def api_update_prompt(prompt_path):
         """Update an existing prompt"""
         data = request.get_json()
-        if not data:
+        if not data or not isinstance(data, dict):
             return jsonify({'error': 'JSON body required'}), 400
 
         for field in ('title', 'sections'):
@@ -230,6 +273,11 @@ def _register_routes(flask_app):
 
         if file_path.exists():
             return jsonify({'error': f'File already exists: {relative_path}'}), 409
+
+        try:
+            content.decode('utf-8')
+        except UnicodeDecodeError:
+            return jsonify({'error': 'File must be UTF-8 text'}), 422
 
         file_path.parent.mkdir(parents=False, exist_ok=True)
         file_path.write_bytes(content)

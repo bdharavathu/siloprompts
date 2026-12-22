@@ -156,7 +156,7 @@ See `helm/siloprompts/values.yaml` for configuration: replicas, resources, ingre
 | `PROMPTS_DIR` | `~/.siloprompts/prompts` (pip) / `/app/prompts` (Docker) | Prompts storage directory |
 | `DATA_DIR` | `~/.siloprompts/data` (pip) / `/app/data` (Docker) | Application data directory |
 | `FLASK_ENV` | `production` | Flask environment |
-| `SECRET_KEY` | `dev-key-change-in-production` | Flask secret key |
+| `SECRET_KEY` | random on each start | Flask secret key (set it only if you need a stable key across restarts or replicas) |
 | `PORT` | `5000` | Server port |
 
 ### CLI Options

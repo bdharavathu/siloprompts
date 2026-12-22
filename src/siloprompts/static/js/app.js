@@ -111,10 +111,10 @@ class SiloPrompts {
                     if (!section) continue;
                     const favKey = this.getFavoriteKey(path, idx);
                     cards.push(`
-                        <div class="prompt-card favorite-section-card" data-path="${path}" data-section="${idx}">
-                            <button class="favorite-btn active" data-favkey="${favKey}" title="Remove from favorites">★</button>
-                            <span class="prompt-category">${path}</span>
-                            <h3 class="prompt-title">${section.title}</h3>
+                        <div class="prompt-card favorite-section-card" data-path="${this.escapeHtml(path)}" data-section="${idx}">
+                            <button class="favorite-btn active" data-favkey="${this.escapeHtml(favKey)}" title="Remove from favorites">★</button>
+                            <span class="prompt-category">${this.escapeHtml(path)}</span>
+                            <h3 class="prompt-title">${this.escapeHtml(section.title)}</h3>
                             <div class="prompt-text favorite-preview">${this.escapeHtml(section.prompt.substring(0, 150))}${section.prompt.length > 150 ? '...' : ''}</div>
                         </div>
                     `);
@@ -172,8 +172,8 @@ class SiloPrompts {
         tagFilter.style.display = 'flex';
         tagFilter.innerHTML = '<span class="tag-filter-label">Tags:</span>' +
             sortedTags.map(([tag, count]) => `
-                <button class="tag-filter-pill ${this.activeTags.includes(tag) ? 'active' : ''}" data-tag="${tag}">
-                    ${tag} <span class="tag-count">${count}</span>
+                <button class="tag-filter-pill ${this.activeTags.includes(tag) ? 'active' : ''}" data-tag="${this.escapeHtml(tag)}">
+                    ${this.escapeHtml(tag)} <span class="tag-count">${count}</span>
                 </button>
             `).join('');
 
@@ -404,7 +404,7 @@ class SiloPrompts {
             item.className = 'category-item';
             item.dataset.category = key;
             item.innerHTML = `
-                <span class="category-name">${category.name}</span>
+                <span class="category-name">${this.escapeHtml(category.name)}</span>
                 <span class="count-badge">${category.count}</span>
             `;
             item.addEventListener('click', () => this.filterByCategory(key));
@@ -434,13 +434,13 @@ class SiloPrompts {
         promptsList.innerHTML = prompts.map(prompt => {
             const favCount = this.getFavoriteCountForFile(prompt.path);
             const tagsHtml = (prompt.tags || []).length > 0
-                ? `<div class="prompt-tags">${prompt.tags.map(t => `<span class="tag-pill">${t}</span>`).join('')}</div>`
+                ? `<div class="prompt-tags">${prompt.tags.map(t => `<span class="tag-pill">${this.escapeHtml(t)}</span>`).join('')}</div>`
                 : '';
             return `
-                <div class="prompt-card" data-path="${prompt.path}">
+                <div class="prompt-card" data-path="${this.escapeHtml(prompt.path)}">
                     ${favCount > 0 ? `<span class="card-fav-indicator" title="${favCount} favorited section${favCount !== 1 ? 's' : ''}">★ ${favCount}</span>` : ''}
-                    <span class="prompt-category">${prompt.category}</span>
-                    <h3 class="prompt-title">${prompt.title}</h3>
+                    <span class="prompt-category">${this.escapeHtml(prompt.category)}</span>
+                    <h3 class="prompt-title">${this.escapeHtml(prompt.title)}</h3>
                     ${tagsHtml}
                     <div class="prompt-meta">
                         <span class="prompt-meta-item">
@@ -518,9 +518,9 @@ class SiloPrompts {
             searchResultsList.innerHTML = '<div class="loading">No results found</div>';
         } else {
             searchResultsList.innerHTML = data.results.map(result => `
-                <div class="search-result-item" data-path="${result.path}">
+                <div class="search-result-item" data-path="${this.escapeHtml(result.path)}">
                     <div class="search-result-path">
-                        📄 ${result.path}
+                        📄 ${this.escapeHtml(result.path)}
                         <span style="color: var(--gray);">(${result.match_count} match${result.match_count !== 1 ? 'es' : ''})</span>
                     </div>
                     ${result.matches.map(match => `
@@ -592,9 +592,9 @@ class SiloPrompts {
                 return `
                     <div class="prompt-section" data-section-index="${index}">
                         <div class="prompt-section-header">
-                            <h3 class="prompt-section-title">${section.title}</h3>
+                            <h3 class="prompt-section-title">${this.escapeHtml(section.title)}</h3>
                             <div class="section-actions">
-                                <button class="section-fav-btn ${isFav ? 'active' : ''}" data-favkey="${favKey}" title="${isFav ? 'Remove from favorites' : 'Add to favorites'}">
+                                <button class="section-fav-btn ${isFav ? 'active' : ''}" data-favkey="${this.escapeHtml(favKey)}" title="${isFav ? 'Remove from favorites' : 'Add to favorites'}">
                                     ${isFav ? '★' : '☆'}
                                 </button>
                                 <button class="copy-btn" data-index="${index}">
@@ -668,7 +668,7 @@ class SiloPrompts {
                 <div class="form-group">
                     <label class="form-label">Category</label>
                     <select class="form-select" id="importCategory">
-                        ${categoryOptions.map(c => `<option value="${c}">${c}</option>`).join('')}
+                        ${categoryOptions.map(c => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(c)}</option>`).join('')}
                         <option value="__new__">+ New Category</option>
                     </select>
                 </div>
@@ -894,7 +894,7 @@ class SiloPrompts {
                     <div class="form-group" style="flex:1">
                         <label class="form-label">Category</label>
                         <select class="form-select" id="editCategory" ${isNew ? '' : 'disabled'}>
-                            ${categoryOptions.map(c => `<option value="${c}" ${c === category ? 'selected' : ''}>${c}</option>`).join('')}
+                            ${categoryOptions.map(c => `<option value="${this.escapeHtml(c)}" ${c === category ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
                             <option value="__new__">+ New Category</option>
                         </select>
                     </div>
@@ -1188,10 +1188,11 @@ class SiloPrompts {
         return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     }
 
+    // Escape a value for safe use in HTML text AND in quoted attribute values.
+    // Everything that comes from the API/filesystem (titles, tags, paths, category names) must go through this.
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(text ?? '').replace(/[&<>"']/g, ch => map[ch]);
     }
 }
 
